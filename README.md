@@ -180,6 +180,12 @@ and registers through the hub's service bridge. Exercised live on VM2 (2026-11-2
 registered and reported `up:true` in `/v1/posture`. Template and worked example:
 [`examples/agent_guard_addon.py`](https://github.com/chopmob-cloud/algovoi-secure-hub/blob/main/examples/agent_guard_addon.py).
 
+A third party example, maintained by Fidem and not by AlgoVoi, checks a signed
+merchant identity claim for the payee domain before a charge reaches `Guard.decide()`:
+[`agent_guard_merchant_identity.py`](https://github.com/fidemcheck/fidem-mcp/blob/4b9fe675ac645edbfc9a5e7ba8662c3b83c025b6/examples/agent_guard_merchant_identity.py).
+The identity claim is Fidem's, Agent Guard does not verify it, and the check sits
+outside the guard, so it is not part of the receipt. Listing it is not an endorsement.
+
 ## Tests
 
 ```bash
