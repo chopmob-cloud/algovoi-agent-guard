@@ -235,3 +235,12 @@ red-team (0 bypasses) — is kept with its raw logs and screenshots in
 ## License
 
 Apache-2.0.
+
+## Related
+
+<!-- related:begin -->
+- [`algovoi-agent-guard-ts`](https://github.com/chopmob-cloud/algovoi-agent-guard-ts): the TypeScript port, byte-conformant with the same frozen vectors
+- [`algovoi-agent-trust-bench`](https://github.com/chopmob-cloud/algovoi-agent-trust-bench): the open adversarial x402 security test suite
+- [`algovoi-secure-hub`](https://github.com/chopmob-cloud/algovoi-secure-hub): the self-hosted security and trust hub
+- [`algovoi-substrate`](https://github.com/chopmob-cloud/algovoi-substrate): the JCS (RFC 8785) canonicalisation substrate underneath
+<!-- related:end -->
