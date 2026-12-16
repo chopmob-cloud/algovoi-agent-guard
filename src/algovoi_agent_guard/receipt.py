@@ -37,5 +37,9 @@ def bind_settlement(decision_receipt: dict, settlement_ref: str) -> dict:
         "asset": decision_receipt["intent"]["asset"],
         "payee": decision_receipt["intent"]["payee"],
     }
+    if decision_receipt.get("authority_ref") is not None:
+        # Carry the stable authority identity through to the settlement so the
+        # whole chain (decision -> settlement) names the same mandate family.
+        body["authority_ref"] = decision_receipt["authority_ref"]
     body["settlement_receipt_ref"] = ref(body)
     return body

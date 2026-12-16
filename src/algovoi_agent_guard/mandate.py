@@ -16,11 +16,13 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from . import keys
-from .jcs import canonicalise
+from .jcs import canonicalise, ref
 from .l1 import L1Error, mandate_ref
 
 ENVELOPE_TYPE = "algovoi_mandate_envelope"
 ENVELOPE_VERSION = "1"
+AUTHORITY_TYPE = "algovoi_authority"
+AUTHORITY_VERSION = "1"
 DECIMAL_RE = re.compile(r"^[1-9][0-9]*$")
 REQUIRED = (
     "type", "version", "payer", "cap", "period", "revocation_state",
@@ -47,6 +49,28 @@ def mandate_body(m: dict) -> dict:
     return {k: v for k, v in m.items() if k != "sig"}
 
 
+def authority_ref(issuer: str, delegatee: str) -> str:
+    """Stable authority identity ref: the mandate family/grant relationship.
+
+    Derived only from the issuer/delegatee pair, so it is IDENTICAL across
+    revocation (revocation_state is not an input) and DISTINCT between two
+    mandates with different issuer/delegatee pairs. This is the join key a
+    verifier needs: joining on mandate_ref alone fails across a state change,
+    joining on the human key alone cannot distinguish mandates. Additive: an
+    envelope without issuer/delegatee carries no authority_ref and identity is
+    UNKNOWN, never inferred.
+    """
+    for name, value in (("issuer", issuer), ("delegatee", delegatee)):
+        if not isinstance(value, str) or not value:
+            raise MandateError(f"{name} must be a non-empty string")
+    return ref({
+        "type": AUTHORITY_TYPE,
+        "version": AUTHORITY_VERSION,
+        "issuer": issuer,
+        "delegatee": delegatee,
+    })
+
+
 def issue_mandate(
     *,
     payer: str,
@@ -58,6 +82,8 @@ def issue_mandate(
     max_per_charge=None,
     ttl_secs: int = 31_536_000,
     now: datetime | None = None,
+    issuer: str | None = None,
+    delegatee: str | None = None,
 ) -> dict:
     """Issue a mandate signed by the human key. cap is a decimal string of
     integer minor units (e.g. "1000"); floats are refused at the schema edge."""
@@ -78,6 +104,12 @@ def issue_mandate(
         raise MandateError("max_per_charge must be a positive decimal string or None")
     if not isinstance(ttl_secs, int) or ttl_secs < 60:
         raise MandateError("ttl_secs must be an integer >= 60")
+    if (issuer is None) != (delegatee is None):
+        raise MandateError("issuer and delegatee must be supplied together or not at all")
+    if issuer is not None:
+        for name, value in (("issuer", issuer), ("delegatee", delegatee)):
+            if not isinstance(value, str) or not value:
+                raise MandateError(f"{name} must be a non-empty string")
     now = now or datetime.now(timezone.utc)
     pub = keys.pub_from_priv(human_priv)
     body = {
@@ -96,6 +128,11 @@ def issue_mandate(
         "issued_at": _iso(now),
         "expires_at": _iso(now + timedelta(seconds=ttl_secs)),
     }
+    if issuer is not None:
+        # Additive authority identity, inside the signed body so it is
+        # tamper-evident, but outside the frozen mandate_ref inputs.
+        body["issuer"] = issuer
+        body["delegatee"] = delegatee
     body["sig"] = keys.sign(human_priv, canonicalise(mandate_body(body)))
     return body
 

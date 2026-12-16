@@ -186,6 +186,12 @@ class Guard:
         self.agent_ref = agent_ref
         self.ledger = ledger
         self._now = now_fn or (lambda: datetime.now(timezone.utc))
+        # Additive T8 authority identity: present only when the envelope was
+        # issued with issuer/delegatee. Never inferred; absent means UNKNOWN.
+        self.authority_ref_ = (
+            mandate.authority_ref(envelope["issuer"], envelope["delegatee"])
+            if "issuer" in envelope else None
+        )
 
     def set_envelope(self, envelope: dict) -> None:
         """Install a re-signed authority (e.g. revocation) from the SAME human
@@ -201,6 +207,13 @@ class Guard:
         self.envelope = envelope
         self.mandate_ref_ = envelope["mandate_ref"]
         self.policy_ref = policy_bound_ref(envelope)
+        # Re-derive the authority identity from the installed envelope. A
+        # revocation re-signs the SAME issuer/delegatee pair, so this stays
+        # stable across the state change (the T8 join key).
+        self.authority_ref_ = (
+            mandate.authority_ref(envelope["issuer"], envelope["delegatee"])
+            if "issuer" in envelope else None
+        )
 
     def _gref(self, verdict: str) -> str:
         return guardrail_ref(agent_ref=self.agent_ref, mandate_ref_=self.mandate_ref_,
@@ -265,5 +278,10 @@ class Guard:
             "ledger_head": self.ledger.head(),
             "issued_at": _iso(now),
         }
+        if self.authority_ref_ is not None:
+            # Additive T8 linkage artefact: names the stable authority so a
+            # verifier can join this decision to later state transitions of
+            # the SAME mandate family without holding the human key.
+            r["authority_ref"] = self.authority_ref_
         r["receipt_ref"] = ref(r)
         return r

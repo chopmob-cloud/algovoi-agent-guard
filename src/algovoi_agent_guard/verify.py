@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from . import mandate
 from .guard import evaluate, policy_bound_ref
 from .jcs import JcsError, ref
 from .l1 import L1Error, VERDICTS, guardrail_ref
@@ -56,6 +57,20 @@ def verify_decision(envelope: dict, receipt, ledger_snapshot=None) -> tuple:
             reasons.append("ref: guardrail_ref does not recompute")
     except (L1Error, JcsError, KeyError) as exc:
         reasons.append(f"ref: cannot recompute decision refs: {exc}")
+    if "authority_ref" in receipt:
+        # Additive T8 check: only fires when the receipt names an authority.
+        # A verifier must be able to re-derive it from the envelope; if the
+        # envelope carries no issuer/delegatee the identity is UNKNOWN.
+        try:
+            if "issuer" in envelope:
+                expected_auth=mandate.authority_ref(envelope["issuer"], envelope["delegatee"])
+            else:
+                expected_auth = None
+        except (L1Error, JcsError, KeyError, TypeError, ValueError) as exc:
+            reasons.append(f"ref: cannot recompute authority_ref: {exc}")
+        else:
+            if receipt["authority_ref"] != expected_auth:
+                reasons.append("ref: authority_ref does not recompute from the envelope")
     entries = []
     if ledger_snapshot is not None:
         entries = ledger_snapshot.get("entries", [])
@@ -92,7 +107,7 @@ def verify_settlement(envelope: dict, decision_receipt: dict, settlement,
         return False, [f"ref: settlement not canonicalisable: {exc}"]
     if settlement.get("decision_receipt_ref") != decision_receipt.get("receipt_ref"):
         reasons.append("ref: settlement bound to a different decision")
-    for f in ("mandate_ref", "guardrail_ref"):
+    for f in ("mandate_ref", "guardrail_ref", "authority_ref"):
         if settlement.get(f) != decision_receipt.get(f):
             reasons.append(f"ref: settlement {f} mismatch")
     i = decision_receipt.get("intent", {})
