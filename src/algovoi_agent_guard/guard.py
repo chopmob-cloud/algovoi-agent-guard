@@ -143,7 +143,8 @@ def evaluate(envelope: dict, i, approval, entries, agent_ref: str,
             reasons.append("policy: scope_not_allowed")
         if envelope["max_per_charge"] is not None and i["amount"] > int(envelope["max_per_charge"]):
             reasons.append("policy: per_charge_cap")
-        pk = period_key(envelope["period"], i["at"])
+        # Budget bucket from the guard clock; caller-supplied intent.at cannot move it.
+        pk = period_key(envelope["period"], _iso(now))
         total = sum(e["amount"] for e in entries
                     if e.get("period_key") == pk
                     and not (committed and e.get("charge_id") == i["charge_id"]))
@@ -216,7 +217,7 @@ class Guard:
                 self.ledger.append(
                     charge_id=i["charge_id"], amount=i["amount"], asset=i["asset"],
                     payee=i["payee"], period=self.envelope["period"],
-                    guardrail_ref=ev["allow_ref"], ts=i["at"],
+                    guardrail_ref=ev["allow_ref"], ts=_iso(now),
                 )
             except LedgerError as exc:
                 ledger_fault = f"ledger: {exc}"

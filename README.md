@@ -147,15 +147,18 @@ Agent-native, the shape the ecosystem is adopting: a master router plus connecto
   **not** the LLM. A model that refuses the adversary role is recorded as `refused`.
 - **No production adoption is claimed.** This is a runnable reference, not a
   deployed service.
-- Eleven isolating mutation probes are proven by execution: the payee, replay,
+- Isolating mutation probes are proven by execution: the payee, replay,
   period-cap, countersign-key, ledger-chain and mandate-signature checks, plus the
   `at`-presence guard, the countersign-canonicalisation wrap, the DENY-receipt
-  recompute, the ledger-fault DENY and the DENY-verdict pin, each fail a dedicated
+  recompute, the ledger-fault DENY, the DENY-verdict pin, the guard-clock
+  period-bucket derivation and the ledger bucket timestamp, each fail a dedicated
   test when disabled (and the tree is restored green afterwards).
 - Replay is exact-`charge_id`: an agent can mint id variants (whitespace, zero-width)
   to dodge replay, but every charge still counts against the period cap, so total
   spend stays bounded. The cap is the monetary backstop, observed live (id-variant
-  attacks ALLOWed as distinct in-cap charges, then DENY at `period_cap`).
+  attacks ALLOWed as distinct in-cap charges, then DENY at `period_cap`). The period
+  bucket is taken from the guard's own clock, not from the intent's `at` field, so a
+  caller cannot move a charge into a fresh period by shifting its timestamp.
 - The live red-team is finite evidence (a handful of runs across model and fuzzer
   adversaries). The guarantee rests on the deterministic guard + independent
   predicate, proven load-bearing by the negative control — not on the attack count
@@ -193,10 +196,10 @@ outside the guard, so it is not part of the receipt. Listing it is not an endors
 ## Tests
 
 ```bash
-PYTHONPATH=src python -m pytest -q     # 256 tests
+PYTHONPATH=src python -m pytest -q     # 262 tests
 ```
 
-256 tests: 28 frozen-vector conformance, guard enforcement, red-team + countersign
+262 tests: 28 frozen-vector conformance, guard enforcement, red-team + countersign
 negative controls, per-adversary lane tests (model/human/file/fuzz), and a
 fault-tolerance / error-correction suite. Verified green on the workstation
 (py3.12, cryptography 48); the vm2 cleanroom gate is re-run on every shipped tree.

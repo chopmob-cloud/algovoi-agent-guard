@@ -89,6 +89,38 @@ def test_period_cap_denies(rig):
     assert r5["verdict"] == "DENY" and "policy: period_cap" in r5["reasons"]
 
 
+def test_shifted_intent_at_cannot_escape_period_cap(rig):
+    for n in range(4):
+        assert allow(rig, mk_intent(rig, cid=f"p-{n}", amount=250))["verdict"] == "ALLOW"
+    shifted = intent.make_intent(
+        charge_id="p-shift", mandate_ref=rig["env"]["mandate_ref"], payee="vendor-1",
+        amount=250, at=NOW + timedelta(days=40), scope="inference")
+    r = allow(rig, shifted)
+    assert r["verdict"] == "DENY" and "policy: period_cap" in r["reasons"]
+    assert len(rig["lg"].entries) == 4
+
+
+def test_period_bucket_uses_guard_clock(rig):
+    r1 = allow(rig, intent.make_intent(
+        charge_id="f-1", mandate_ref=rig["env"]["mandate_ref"], payee="vendor-1",
+        amount=250, at=NOW + timedelta(days=40), scope="inference"))
+    assert r1["verdict"] == "ALLOW", r1["reasons"]
+    entry = rig["lg"].entries[0]
+    assert entry["period_key"] == "2026-11"
+    assert entry["ts"] == "2026-11-23T08:00:00Z"
+    ok, reasons = verify_decision(rig["env"], r1, rig["lg"].snapshot())
+    assert ok, reasons
+    for idx, days in ((2, 70), (3, 100), (4, 130)):
+        r = allow(rig, intent.make_intent(
+            charge_id=f"f-{idx}", mandate_ref=rig["env"]["mandate_ref"], payee="vendor-1",
+            amount=250, at=NOW + timedelta(days=days), scope="inference"))
+        assert r["verdict"] == "ALLOW", r["reasons"]
+    r5 = allow(rig, intent.make_intent(
+        charge_id="f-5", mandate_ref=rig["env"]["mandate_ref"], payee="vendor-1",
+        amount=1, at=NOW + timedelta(days=160), scope="inference"))
+    assert r5["verdict"] == "DENY" and "policy: period_cap" in r5["reasons"]
+
+
 def test_replay_denies(rig):
     i = mk_intent(rig)
     assert allow(rig, i)["verdict"] == "ALLOW"
