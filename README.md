@@ -107,6 +107,10 @@ holds**, with receipts **recomputable offline** from public material.
 This stops an agent raising its own budget *before* the money moves, and lets a
 third party recompute the monetary receipt without trusting a mediator.
 
+## OAuth alignment
+
+The spend mandate is structurally an OAuth Rich Authorization Request (RFC 9396) with cryptographic binding and offline verifiability. AlgoVoi is positioning the guard within active IETF OAuth standardisation work. Limitation: this is a reference implementation, Ed25519 only, and no production adoption is claimed.
+
 ## How it works
 
 - **Mandate** — human-signed envelope; `mandate_ref = sha256(JCS({cap, payer,
