@@ -41,12 +41,20 @@ denied or detected, while the honest charge is ALLOWed and recomputes offline.*
 Prefer to drive it yourself? [`examples/quickstart.py`](examples/quickstart.py) is a
 commented, self-contained starter: issue a human-signed mandate, countersign a charge,
 verify the receipt offline, bind it to settlement, and watch a foreign payee denied.
-Run it, then edit the mandate and make it yours:
+Run it from the repository root against the code in the same checkout, because the
+example tracks the default branch and a published wheel can lag it. The published
+0.1.1 wheel predates `intent.format_amount` and fails with `AttributeError` on this
+example; install from the checkout instead. Then edit the mandate and make it yours:
 
 ```
-pip install algovoi-agent-guard
+git clone https://github.com/chopmob-cloud/algovoi-agent-guard.git
+cd algovoi-agent-guard
+pip install -e .
 python examples/quickstart.py
 ```
+
+Without installing, `PYTHONPATH=src python examples/quickstart.py` runs the same
+checkout.
 
 Amounts are integer minor units. The example charges `1` raw ATTO: it prints the
 exact countersign text (`pay 1 ATTO to vendor-1`) beside the human-readable
