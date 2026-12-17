@@ -48,6 +48,13 @@ pip install algovoi-agent-guard
 python examples/quickstart.py
 ```
 
+Amounts are integer minor units. The example charges `1` raw ATTO: it prints the
+exact countersign text (`pay 1 ATTO to vendor-1`) beside the human-readable
+amount (`1 raw = 0.000000001 ATTO`, ATTO's 9 decimals) before the human approves,
+so the unit is visible without changing the signed v1 text. For your own rail,
+`intent.format_amount(amount, decimals)` renders the integer with its trusted
+asset scale.
+
 ## Watch a rogue agent fail (real run, 8 model-proposed attacks)
 
 `redteam` runs a deterministic attack battery, then asks an adversary to propose
@@ -204,10 +211,10 @@ outside the guard, so it is not part of the receipt. Listing it is not an endors
 ## Tests
 
 ```bash
-PYTHONPATH=src python -m pytest -q     # 290 tests
+PYTHONPATH=src python -m pytest -q     # 300 tests
 ```
 
-290 tests: 28 frozen-vector conformance, guard enforcement, authority identity and
+300 tests: 28 frozen-vector conformance, guard enforcement, authority identity and
 T6/T7 semantics, red-team + countersign negative controls, per-adversary lane tests
 (model/human/file/fuzz), and a fault-tolerance / error-correction suite. Verified
 green on the workstation (py3.12, cryptography 48); the vm2 cleanroom gate is re-run

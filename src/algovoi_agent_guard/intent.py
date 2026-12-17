@@ -86,6 +86,25 @@ def intent_ref(i: dict) -> str:
     return ref(i)
 
 
+def format_amount(amount: int, decimals: int) -> str:
+    """Render an integer minor-unit amount as a decimal string at `decimals` places.
+
+    Display helper for the human signer: the countersigned approval_text still
+    carries the exact integer (minor units) for v1 compatibility. Pass the
+    trusted decimal scale for the selected asset (e.g. 9 for ATTO, 6 for USDC)
+    and show the result beside the exact signed text before approving.
+    """
+    if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
+        raise IntentError("amount must be a non-negative integer (minor units)")
+    if (not isinstance(decimals, int) or isinstance(decimals, bool)
+            or decimals < 0 or decimals > 18):
+        raise IntentError("decimals must be an integer between 0 and 18")
+    whole, frac = divmod(amount, 10 ** decimals)
+    if decimals == 0:
+        return str(whole)
+    return f"{whole}.{frac:0{decimals}d}"
+
+
 def approval_text(guardrail_ref: str, intent: dict, expires_at: str) -> str:
     """The exact string shown to the human and covered by the countersign."""
     expires_str = _parse(expires_at).strftime("%Y-%m-%d %H:%M UTC")
