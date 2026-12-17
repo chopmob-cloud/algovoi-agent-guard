@@ -94,3 +94,22 @@ def test_intent_schema_guards():
                            payee="v", amount=1.5)
     with pytest.raises(intent.IntentError):
         intent.make_intent(charge_id="c", mandate_ref="not-a-ref", payee="v", amount=1)
+
+
+def test_format_amount_one_raw_atto_is_nine_decimals():
+    # ATTO has 9 decimals: atomic unit 1 reads as 0.000000001 ATTO, never "1".
+    assert intent.format_amount(1, 9) == "0.000000001"
+
+
+def test_format_amount_pads_fraction_and_handles_zero_decimals():
+    assert intent.format_amount(100, 6) == "0.000100"
+    assert intent.format_amount(42, 0) == "42"
+    assert intent.format_amount(0, 9) == "0.000000000"
+
+
+@pytest.mark.parametrize("amount,decimals", [
+    (-1, 6), (True, 6), (1.5, 6), ("1", 6), (1, -1), (1, True), (1, 19),
+])
+def test_format_amount_rejects_invalid_scale_or_amount(amount, decimals):
+    with pytest.raises(intent.IntentError):
+        intent.format_amount(amount, decimals)
