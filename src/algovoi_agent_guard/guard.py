@@ -174,7 +174,8 @@ def evaluate(envelope: dict, i, approval, entries, agent_ref: str,
 
 class Guard:
     def __init__(self, envelope: dict, ledger: Ledger, agent_ref: str, now_fn=None):
-        ok, reasons = mandate.verify_mandate(envelope)
+        self._now = now_fn or (lambda: datetime.now(timezone.utc))
+        ok, reasons = mandate.verify_mandate(envelope, now=self._now())
         if not ok:
             raise GuardError(f"mandate invalid at construction: {reasons}")
         if not isinstance(agent_ref, str) or not REF_RE.match(agent_ref):
@@ -185,7 +186,6 @@ class Guard:
         self.policy_ref = policy_bound_ref(envelope)
         self.agent_ref = agent_ref
         self.ledger = ledger
-        self._now = now_fn or (lambda: datetime.now(timezone.utc))
         # Additive T8 authority identity: present only when the envelope was
         # issued with issuer/delegatee. Never inferred; absent means UNKNOWN.
         self.authority_ref_ = (
@@ -201,8 +201,14 @@ class Guard:
                 envelope.get("human_pub") != self.human_pub or \
                 envelope.get("payer") != self.envelope["payer"]:
             raise GuardError("envelope swap refused: different human key or payer")
-        ok, reasons = mandate.verify_mandate(envelope)
-        if not ok and not any("revoked" in r for r in reasons):
+        ok, reasons = mandate.verify_mandate(envelope, now=self._now())
+        if not ok and not (
+            reasons
+            and any(r.startswith("revoked:") for r in reasons)
+            and all(
+                r.startswith("revoked:") or r.startswith("expired:") for r in reasons
+            )
+        ):
             raise GuardError(f"envelope invalid: {reasons}")
         self.envelope = envelope
         self.mandate_ref_ = envelope["mandate_ref"]

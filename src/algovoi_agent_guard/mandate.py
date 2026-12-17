@@ -165,10 +165,18 @@ def verify_mandate(m, now: datetime | None = None) -> tuple:
         return False, [f"schema: missing fields {missing}"]
     if m["type"] != ENVELOPE_TYPE or m["version"] != ENVELOPE_VERSION:
         reasons.append("schema: wrong type/version")
+    if ("issuer" in m) != ("delegatee" in m):
+        reasons.append("schema: issuer and delegatee must be supplied together or not at all")
+    elif "issuer" in m and (
+        not isinstance(m["issuer"], str) or not m["issuer"]
+        or not isinstance(m["delegatee"], str) or not m["delegatee"]
+    ):
+        reasons.append("schema: issuer and delegatee must be non-empty strings")
     try:
         expected_ref = mandate_ref(m["payer"], m["cap"], m["period"], m["revocation_state"])
     except L1Error as exc:
-        return False, [f"l1: {exc}"]
+        reasons.append(f"l1: {exc}")
+        return False, reasons
     if m["mandate_ref"] != expected_ref:
         reasons.append("l1: mandate_ref does not recompute from the frozen fields")
     if not isinstance(m["human_pub"], str) or not isinstance(m["sig"], str):

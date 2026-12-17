@@ -122,6 +122,14 @@ The spend mandate is structurally an OAuth Rich Authorization Request (RFC 9396)
 - **Receipts** — `guardrail_ref = sha256(JCS({agent_ref, mandate_ref,
   policy_bound_ref, verdict}))`; recomputable, not mediator-signed. DENY receipts
   embed the presented countersign.
+- **Authority identity (optional)** — a mandate may carry signed `issuer` and
+  `delegatee` strings. `authority_ref = sha256(JCS({type: "algovoi_authority",
+  version: "1", issuer, delegatee}))` is carried on decision and settlement
+  receipts, stays stable across revocation, and is distinct for distinct pairs,
+  including mandates that share identical policy terms. Envelopes without these
+  fields are unchanged, carry no `authority_ref`, and leave identity UNKNOWN
+  rather than inferred. Verifiers require the matching `authority_ref` when the
+  envelope declares an identity and reject receipts that omit or alter it.
 - **Ledger** — single-writer hash chain, full-history rewrite + atomic `os.replace`.
 - **Red-team** — a pluggable adversary (AI model, human, file or fuzzer) supplies
   creativity; the deterministic guard and an independent violation predicate supply
@@ -196,13 +204,14 @@ outside the guard, so it is not part of the receipt. Listing it is not an endors
 ## Tests
 
 ```bash
-PYTHONPATH=src python -m pytest -q     # 262 tests
+PYTHONPATH=src python -m pytest -q     # 290 tests
 ```
 
-262 tests: 28 frozen-vector conformance, guard enforcement, red-team + countersign
-negative controls, per-adversary lane tests (model/human/file/fuzz), and a
-fault-tolerance / error-correction suite. Verified green on the workstation
-(py3.12, cryptography 48); the vm2 cleanroom gate is re-run on every shipped tree.
+290 tests: 28 frozen-vector conformance, guard enforcement, authority identity and
+T6/T7 semantics, red-team + countersign negative controls, per-adversary lane tests
+(model/human/file/fuzz), and a fault-tolerance / error-correction suite. Verified
+green on the workstation (py3.12, cryptography 48); the vm2 cleanroom gate is re-run
+on every shipped tree.
 
 ## Fault tolerance & error correction
 
@@ -215,7 +224,8 @@ fault-tolerance / error-correction suite. Verified green on the workstation
 - **Fail-closed ledger fault** — if the atomic append fails, the decision is a final
   DENY (`ledger: …`); the pure policy is *not* re-run, so a failed commit can never
   surface as an uncommitted ALLOW. This runtime-fault DENY is distinct from a
-  recomputable policy refusal.
+  recomputable policy refusal, and the offline verifier refuses to certify a DENY
+  it cannot recompute from its snapshot.
 - **Crash-safe commit** — the ledger writes a temp file, `fsync`s, then `os.replace`s;
   an injected `os.replace` failure leaves the prior chain intact and the lock released,
   and the next append recovers.

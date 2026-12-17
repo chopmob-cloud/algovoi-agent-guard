@@ -55,6 +55,110 @@ def test_partial_identity_refused():
         mandate.issue_mandate(payer="payer-1", cap="1000", human_priv=priv, issuer="x", now=NOW)
 
 
+def test_signed_partial_identity_envelope_refused():
+    priv, pub = keys.generate_keypair()
+    env = mandate.issue_mandate(payer="payer-1", cap="1000", human_priv=priv, now=NOW)
+    body = {k: v for k, v in env.items() if k != "sig"}
+    body["delegatee"] = "dlg-B"
+    from algovoi_agent_guard import jcs
+    body["sig"] = keys.sign(priv, jcs.canonicalise(body))
+    ok, reasons = mandate.verify_mandate(body, now=NOW)
+    assert not ok
+    assert any("issuer and delegatee" in r for r in reasons)
+
+
+def test_signed_empty_identity_envelope_refused():
+    priv, pub = keys.generate_keypair()
+    from algovoi_agent_guard import jcs
+    for field in ("issuer", "delegatee"):
+        env = mandate.issue_mandate(payer="payer-1", cap="1000", human_priv=priv,
+                                    issuer="iss-A", delegatee="dlg-B", now=NOW)
+        body = {k: v for k, v in env.items() if k != "sig"}
+        body[field] = ""
+        body["sig"] = keys.sign(priv, jcs.canonicalise(body))
+        ok, reasons = mandate.verify_mandate(body, now=NOW)
+        assert not ok, field
+        assert any("non-empty strings" in r for r in reasons), (field, reasons)
+
+
+def test_verifier_rejects_partial_identity_envelope(tmp_path):
+    priv, pub = keys.generate_keypair()
+    env = mandate.issue_mandate(payer="payer-1", cap="1000", human_priv=priv,
+                                issuer="iss-A", delegatee="dlg-B", now=NOW)
+    g, r = _allow(env, priv, tmp_path)
+    partial = dict(env)
+    partial.pop("delegatee")
+    ok, reasons = verify_decision(partial, r, g.ledger.snapshot())
+    assert not ok
+    assert any("issuer and delegatee must be supplied together" in x for x in reasons)
+
+
+def test_set_envelope_rejects_malformed_revoked_identity(tmp_path):
+    from algovoi_agent_guard import jcs
+    from algovoi_agent_guard.guard import GuardError
+    priv, pub = keys.generate_keypair()
+    env = mandate.issue_mandate(payer="payer-1", cap="1000", human_priv=priv,
+                                issuer="iss-A", delegatee="dlg-B", now=NOW)
+    g = _guard(env, tmp_path)
+    bad = {k: v for k, v in mandate.revoke(env, priv).items() if k != "sig"}
+    bad.pop("delegatee")
+    bad["sig"] = keys.sign(priv, jcs.canonicalise(bad))
+    with pytest.raises(GuardError):
+        g.set_envelope(bad)
+
+
+def test_set_envelope_rejects_expired_active_envelope(tmp_path):
+    from algovoi_agent_guard import jcs
+    from algovoi_agent_guard.guard import GuardError
+    priv, pub = keys.generate_keypair()
+    env = mandate.issue_mandate(payer="payer-1", cap="1000", human_priv=priv,
+                                issuer="iss-A", delegatee="dlg-B", now=NOW)
+    g = _guard(env, tmp_path)
+    expired = {k: v for k, v in env.items() if k != "sig"}
+    expired["expires_at"] = "2026-11-23T07:00:00Z"
+    expired["sig"] = keys.sign(priv, jcs.canonicalise(expired))
+    with pytest.raises(GuardError):
+        g.set_envelope(expired)
+
+
+def test_set_envelope_accepts_late_revocation_after_expiry(tmp_path):
+    from algovoi_agent_guard import jcs
+    priv, pub = keys.generate_keypair()
+    env = mandate.issue_mandate(payer="payer-1", cap="1000", human_priv=priv,
+                                issuer="iss-A", delegatee="dlg-B", now=NOW)
+    g = _guard(env, tmp_path)
+    late = {k: v for k, v in mandate.revoke(env, priv).items() if k != "sig"}
+    late["expires_at"] = "2026-11-23T07:00:00Z"
+    late["sig"] = keys.sign(priv, jcs.canonicalise(late))
+    g.set_envelope(late)
+    assert g.envelope["revocation_state"] == "revoked"
+
+
+def test_verifier_refuses_non_canonicalisable_authority_identity(tmp_path):
+    priv, pub = keys.generate_keypair()
+    env = mandate.issue_mandate(payer="payer-1", cap="1000", human_priv=priv,
+                                issuer="iss-A", delegatee="dlg-B", now=NOW)
+    g, r = _allow(env, priv, tmp_path)
+    bad_env = dict(env)
+    bad_env["issuer"] = "\ud800"
+    ok, reasons = verify_decision(bad_env, r, g.ledger.snapshot())
+    assert not ok
+    assert any("ref: cannot recompute authority_ref" in x for x in reasons)
+
+
+def test_verify_mandate_keeps_identity_and_l1_reasons():
+    priv, pub = keys.generate_keypair()
+    env = mandate.issue_mandate(payer="payer-1", cap="1000", human_priv=priv,
+                                issuer="iss-A", delegatee="dlg-B", now=NOW)
+    bad = dict(env)
+    bad.pop("delegatee")
+    bad["payer"] = ""
+    ok, reasons = mandate.verify_mandate(bad)
+    assert not ok
+    assert any("issuer and delegatee must be supplied together" in x for x in reasons)
+    assert any(x.startswith("l1:") for x in reasons)
+
+
 def test_empty_identity_refused():
     priv, pub = keys.generate_keypair()
     with pytest.raises(mandate.MandateError):
@@ -123,6 +227,32 @@ def test_tampered_receipt_authority_ref_rejected(tmp_path):
     priv, pub = keys.generate_keypair()
     env = mandate.issue_mandate(payer="payer-1", cap="1000", human_priv=priv,
                                 issuer="iss-A", delegatee="dlg-B", now=NOW)
+    g, r = _allow(env, priv, tmp_path)
+    from algovoi_agent_guard import jcs
+    bad = copy.deepcopy(r)
+    bad["authority_ref"] = "sha256:" + "00" * 32
+    bad["receipt_ref"] = jcs.ref({k: v for k, v in bad.items() if k != "receipt_ref"})
+    ok, reasons = verify_decision(env, bad, g.ledger.snapshot())
+    assert not ok
+    assert any("authority_ref does not recompute" in x for x in reasons)
+
+
+def test_stripped_receipt_authority_ref_rejected(tmp_path):
+    priv, pub = keys.generate_keypair()
+    env = mandate.issue_mandate(payer="payer-1", cap="1000", human_priv=priv,
+                                issuer="iss-A", delegatee="dlg-B", now=NOW)
+    g, r = _allow(env, priv, tmp_path)
+    from algovoi_agent_guard import jcs
+    stripped = {k: v for k, v in copy.deepcopy(r).items() if k != "authority_ref"}
+    stripped["receipt_ref"] = jcs.ref({k: v for k, v in stripped.items() if k != "receipt_ref"})
+    ok, reasons = verify_decision(env, stripped, g.ledger.snapshot())
+    assert not ok
+    assert any("authority_ref does not recompute" in x for x in reasons)
+
+
+def test_no_identity_envelope_rejects_added_authority_ref(tmp_path):
+    priv, pub = keys.generate_keypair()
+    env = mandate.issue_mandate(payer="payer-1", cap="1000", human_priv=priv, now=NOW)
     g, r = _allow(env, priv, tmp_path)
     from algovoi_agent_guard import jcs
     bad = copy.deepcopy(r)

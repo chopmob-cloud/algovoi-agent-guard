@@ -57,19 +57,28 @@ def verify_decision(envelope: dict, receipt, ledger_snapshot=None) -> tuple:
             reasons.append("ref: guardrail_ref does not recompute")
     except (L1Error, JcsError, KeyError) as exc:
         reasons.append(f"ref: cannot recompute decision refs: {exc}")
-    if "authority_ref" in receipt:
-        # Additive T8 check: only fires when the receipt names an authority.
-        # A verifier must be able to re-derive it from the envelope; if the
-        # envelope carries no issuer/delegatee the identity is UNKNOWN.
+    # Additive T8 check: an identity-bearing envelope must produce an
+    # authority_ref on the receipt, and a receipt must not carry one without
+    # identity in the envelope. Missing identity stays UNKNOWN; it is never
+    # inferred.
+    has_issuer = "issuer" in envelope
+    has_delegatee = "delegatee" in envelope
+    has_identity = has_issuer or has_delegatee
+    if has_issuer != has_delegatee:
+        reasons.append("ref: issuer and delegatee must be supplied together or not at all")
+    else:
         try:
-            if "issuer" in envelope:
-                expected_auth=mandate.authority_ref(envelope["issuer"], envelope["delegatee"])
-            else:
-                expected_auth = None
+            expected_auth = (
+                mandate.authority_ref(envelope["issuer"], envelope["delegatee"])
+                if has_identity else None
+            )
         except (L1Error, JcsError, KeyError, TypeError, ValueError) as exc:
             reasons.append(f"ref: cannot recompute authority_ref: {exc}")
         else:
-            if receipt["authority_ref"] != expected_auth:
+            if has_identity:
+                if receipt.get("authority_ref") != expected_auth:
+                    reasons.append("ref: authority_ref does not recompute from the envelope")
+            elif "authority_ref" in receipt:
                 reasons.append("ref: authority_ref does not recompute from the envelope")
     entries = []
     if ledger_snapshot is not None:
@@ -86,7 +95,8 @@ def verify_decision(envelope: dict, receipt, ledger_snapshot=None) -> tuple:
                       receipt["agent_ref"], now,
                       committed=(receipt["verdict"] == "ALLOW" and ledger_snapshot is not None))
     except (L1Error, JcsError, KeyError, TypeError, ValueError) as exc:
-        return False, [f"recompute: hostile receipt material: {exc}"]
+        reasons.append(f"recompute: hostile receipt material: {exc}")
+        return False, reasons
     if ev["verdict"] != receipt["verdict"]:
         reasons.append(f"verdict: recomputes as {ev['verdict']}, receipt claims {receipt['verdict']}")
     if list(ev["reasons"]) != list(receipt["reasons"]):
