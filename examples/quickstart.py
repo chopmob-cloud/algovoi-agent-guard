@@ -1,9 +1,17 @@
 """Quickstart: drive AlgoVoi Agent Guard yourself, then extend it.
 
-Run it (no arguments, no network, no funds move):
+Run it from the repository root against the code in the same checkout
+(no arguments, no network, no funds move):
 
-    pip install algovoi-agent-guard
+    pip install -e .
     python examples/quickstart.py
+
+or without installing:
+
+    PYTHONPATH=src python examples/quickstart.py
+
+The published 0.1.1 wheel predates intent.format_amount and fails with
+AttributeError on this example.
 
 What this shows, end to end:
   1. A HUMAN issues a spend mandate (the budget the agent cannot raise).
